@@ -1,1 +1,7 @@
-{"item.chaos999.rainbow_tornado_staff":"Rainbow Tornado Staff"}
+{
+  "item.chaos999.rainbow_tornado_staff": "Rainbow Tornado Staff",
+  "block.chaos999.chaos_block": "Chaos Block",
+  "block.chaos999.chaos_gate": "CHAOS 999 Gate",
+  "item.chaos999.chaos_block": "Chaos Block",
+  "item.chaos999.chaos_gate": "CHAOS 999 Gate"
+}
