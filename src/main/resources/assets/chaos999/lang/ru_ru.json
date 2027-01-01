@@ -1,1 +1,7 @@
-{"item.chaos999.rainbow_tornado_staff":"Посох радужного торнадо"}
+{
+  "item.chaos999.rainbow_tornado_staff": "Посох радужного торнадо",
+  "block.chaos999.chaos_block": "Блок хаоса",
+  "block.chaos999.chaos_gate": "Врата CHAOS 999",
+  "item.chaos999.chaos_block": "Блок хаоса",
+  "item.chaos999.chaos_gate": "Врата CHAOS 999"
+}
