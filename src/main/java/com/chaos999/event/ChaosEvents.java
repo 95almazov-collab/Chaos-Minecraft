@@ -1,94 +1,165 @@
 package com.chaos999.event;
 
 import com.chaos999.Chaos999;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.server.ServerLifecycleHooks;
 import org.joml.Vector3f;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 @Mod.EventBusSubscriber(modid = Chaos999.MOD_ID)
 public class ChaosEvents {
     private static final int EVENT_INTERVAL = 30 * 20;
     private static final Map<UUID, Integer> TIMERS = new HashMap<>();
     private static final Map<UUID, net.minecraft.server.level.ServerBossEvent> BARS = new HashMap<>();
+    private static final Map<UUID, List<ChaosEffect>> EFFECTS = new HashMap<>();
     private static final Vector3f[] COLORS = {
-            new Vector3f(1, 0.1F, 0.1F), new Vector3f(1, 0.5F, 0.05F),
-            new Vector3f(1, 1, 0.1F), new Vector3f(0.1F, 1, 0.2F),
-            new Vector3f(0.1F, 0.5F, 1), new Vector3f(0.7F, 0.1F, 1)
+            new Vector3f(1, .1F, .1F), new Vector3f(1, .5F, .05F),
+            new Vector3f(1, 1, .1F), new Vector3f(.1F, 1, .2F),
+            new Vector3f(.1F, .5F, 1), new Vector3f(.7F, .1F, 1)
     };
 
-    @SubscribeEvent
-    public static void onServerStarted(ServerStartedEvent event) {
-        TIMERS.clear(); BARS.clear();
-        for (ServerLevel level : event.getServer().getAllLevels()) {
-            TIMERS.put(level.dimension().location().toString().hashCode() == 0 ? new UUID(0, 0) : UUID.nameUUIDFromBytes(level.dimension().location().toString().getBytes()), EVENT_INTERVAL);
-        }
+    private static UUID key(ServerLevel level) {
+        return UUID.nameUUIDFromBytes(level.dimension().location().toString().getBytes(StandardCharsets.UTF_8));
     }
 
     @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) { TIMERS.clear(); BARS.clear(); }
+    public static void onServerStarted(ServerStartedEvent event) {
+        TIMERS.clear(); BARS.clear(); EFFECTS.clear();
+        for (ServerLevel level : event.getServer().getAllLevels()) TIMERS.put(key(level), EVENT_INTERVAL);
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        TIMERS.clear(); BARS.clear(); EFFECTS.clear();
+    }
 
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)) return;
-        UUID key = UUID.nameUUIDFromBytes(level.dimension().location().toString().getBytes());
-        int remaining = TIMERS.getOrDefault(key, EVENT_INTERVAL) - 1;
-        if (remaining <= 0) {
-            startRandomEvent(level);
-            remaining = EVENT_INTERVAL;
-        }
-        TIMERS.put(key, remaining);
-        net.minecraft.server.level.ServerBossEvent bar = BARS.computeIfAbsent(key, k -> new net.minecraft.server.level.ServerBossEvent(
-                Component.literal("Ивент через 30"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS));
-        bar.setName(Component.literal("Ивент через " + ((remaining + 19) / 20)));
-        bar.setProgress(Math.max(0.0F, Math.min(1.0F, remaining / (float) EVENT_INTERVAL)));
+        UUID id = key(level);
+        int remaining = TIMERS.getOrDefault(id, EVENT_INTERVAL) - 1;
+        if (remaining <= 0) { startRandomEvent(level); remaining = EVENT_INTERVAL; }
+        TIMERS.put(id, remaining);
+
+        net.minecraft.server.level.ServerBossEvent bar = BARS.computeIfAbsent(id, k ->
+                new net.minecraft.server.level.ServerBossEvent(Component.literal("CHAOS 999"),
+                        BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS));
+        bar.setName(Component.literal("ХАОС 999 — событие через " + ((remaining + 19) / 20) + " сек."));
+        bar.setProgress(Math.max(0F, Math.min(1F, remaining / (float) EVENT_INTERVAL)));
         for (ServerPlayer player : level.players()) if (!bar.getPlayers().contains(player)) bar.addPlayer(player);
-        for (ServerPlayer player : bar.getPlayers()) if (player.serverLevel() != level) bar.removePlayer(player);
+        for (ServerPlayer player : new ArrayList<>(bar.getPlayers()))
+            if (player.serverLevel() != level) bar.removePlayer(player);
+
+        List<ChaosEffect> effects = EFFECTS.computeIfAbsent(id, k -> new ArrayList<>());
+        Iterator<ChaosEffect> it = effects.iterator();
+        while (it.hasNext()) if (it.next().tick(level)) it.remove();
     }
 
     private static void startRandomEvent(ServerLevel level) {
-        level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§c§l⚡ ХАОС-ИВЕНТ НАЧАЛСЯ!"), false);
+        List<ServerPlayer> players = level.players();
+        if (players.isEmpty()) return;
+        level.getServer().getPlayerList().broadcastSystemMessage(
+                Component.literal("§c§l⚡ ХАОС-ИВЕНТ НАЧАЛСЯ!"), false);
         int event = level.random.nextInt(3);
+        List<ChaosEffect> effects = EFFECTS.computeIfAbsent(key(level), k -> new ArrayList<>());
+
         if (event == 0) {
-            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§d🌪 Радужный торнадо появился!"), false);
-            for (Player player : level.players()) makeTornado(level, player.position());
+            level.getServer().getPlayerList().broadcastSystemMessage(
+                    Component.literal("§d🌪 Радужный торнадо! Уходи с пути!"), false);
+            for (ServerPlayer player : players) {
+                Vec3 p = player.position().add(level.random.nextInt(13) - 6, 0, level.random.nextInt(13) - 6);
+                effects.add(new TornadoEffect(p));
+            }
         } else if (event == 1) {
-            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§e☄ Метеоритный дождь!"), false);
-            for (Player player : level.players()) {
-                Vec3 p = player.position();
-                for (int i = 0; i < 35; i++) level.sendParticles(new DustParticleOptions(COLORS[i % COLORS.length], 1.5F), p.x + level.random.nextGaussian() * 5, p.y + 5 + level.random.nextDouble() * 8, p.z + level.random.nextGaussian() * 5, 2, 0.2, 0.2, 0.2, 0.02);
+            level.getServer().getPlayerList().broadcastSystemMessage(
+                    Component.literal("§e☄ Метеоритный дождь! Уклоняйся!"), false);
+            for (ServerPlayer player : players) for (int i = 0; i < 6; i++) {
+                Vec3 p = player.position().add(level.random.nextInt(17) - 8, 0, level.random.nextInt(17) - 8);
+                effects.add(new MeteorEffect(p.x, p.z, player.getY() + 22 + level.random.nextInt(8), 35 + i * 9));
             }
         } else {
-            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§b✦ Цветной взрыв частиц!"), false);
-            for (Player player : level.players()) {
+            level.getServer().getPlayerList().broadcastSystemMessage(
+                    Component.literal("§b✦ Радужная ударная волна!"), false);
+            for (ServerPlayer player : players) {
                 Vec3 p = player.position();
-                for (int i = 0; i < 120; i++) level.sendParticles(new DustParticleOptions(COLORS[i % COLORS.length], 1.6F), p.x, p.y + 1, p.z, 1, 3, 2, 3, 0.12);
+                level.sendParticles(new DustParticleOptions(COLORS[3], 2.5F), p.x, p.y + 1, p.z, 180, 5, 2.5, 5, .2);
+                AABB area = new AABB(p, p).inflate(5, 3, 5);
+                for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area, e -> e != player)) {
+                    entity.hurt(level.damageSources().magic(), 8F);
+                    Vec3 push = entity.position().subtract(p).normalize().scale(1.25);
+                    entity.push(push.x, .8, push.z);
+                }
             }
         }
     }
 
-    public static void makeTornado(ServerLevel level, Vec3 center) {
-        for (int y = 0; y < 28; y++) {
-            double radius = 0.6 + y * 0.12;
-            for (int side = 0; side < 12; side++) {
-                double angle = y * 0.38 + side * Math.PI / 6;
-                Vector3f color = COLORS[(y + side) % COLORS.length];
-                level.sendParticles(new DustParticleOptions(color, 1.7F), center.x + Math.cos(angle) * radius, center.y + y * 0.22, center.z + Math.sin(angle) * radius, 2, 0.08, 0.12, 0.08, 0.02);
+    private abstract static class ChaosEffect {
+        int age;
+        abstract boolean tick(ServerLevel level);
+    }
+
+    private static class TornadoEffect extends ChaosEffect {
+        Vec3 center;
+        TornadoEffect(Vec3 center) { this.center = center; }
+
+        @Override boolean tick(ServerLevel level) {
+            age++;
+            center = center.add(Math.sin(age * .035) * .035, 0, Math.cos(age * .035) * .035);
+            for (int y = 0; y < 13; y++) for (int side = 0; side < 7; side++) {
+                double radius = .8 + y * .17;
+                double angle = age * .22 + y * .35 + side * Math.PI * 2 / 7;
+                Vector3f color = COLORS[(age / 3 + y + side) % COLORS.length];
+                level.sendParticles(new DustParticleOptions(color, 1.5F),
+                        center.x + Math.cos(angle) * radius, center.y + y * .34,
+                        center.z + Math.sin(angle) * radius, 1, .03, .05, .03, .01);
             }
+            AABB area = new AABB(center, center).inflate(3.5, 5, 3.5);
+            for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area, e -> !(e instanceof Player))) {
+                Vec3 pull = center.subtract(entity.position());
+                entity.push(-pull.z * .025, .12, pull.x * .025);
+                if (age % 25 == 0) entity.hurt(level.damageSources().magic(), 1F);
+            }
+            return age >= 160;
+        }
+    }
+
+    private static class MeteorEffect extends ChaosEffect {
+        final double x, z;
+        double y;
+        final int delay;
+        MeteorEffect(double x, double z, double y, int delay) {
+            this.x = x; this.z = z; this.y = y; this.delay = delay;
+        }
+
+        @Override boolean tick(ServerLevel level) {
+            age++;
+            if (age < delay) return false;
+            y -= .8;
+            level.sendParticles(new DustParticleOptions(COLORS[1], 3F), x, y, z, 18, .35, .35, .35, .08);
+            level.sendParticles(new DustParticleOptions(COLORS[0], 2F), x, y + .8, z, 8, .2, .2, .2, .04);
+            int ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.containing(x, y, z)).getY();
+            if (y <= ground + .5) {
+                level.explode(null, x, y, z, 2F, Level.ExplosionInteraction.NONE);
+                return true;
+            }
+            return false;
         }
     }
 }
