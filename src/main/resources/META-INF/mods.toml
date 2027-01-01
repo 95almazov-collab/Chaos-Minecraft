@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+[[mods]]
+modId="chaos999"
+version="0.1.0"
+displayName="CHAOS 999"
+authors="95almazov-collab & ChatGPT"
+description='''A wild Minecraft mod with rainbow tornadoes and timed chaos events.'''
+[[dependencies.chaos999]]
+modId="forge"
+mandatory=true
+versionRange="[47.2.0,48)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.chaos999]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
