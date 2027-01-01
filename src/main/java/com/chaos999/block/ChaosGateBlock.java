@@ -1,6 +1,7 @@
 package com.chaos999.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -28,14 +29,15 @@ public class ChaosGateBlock extends Block {
             for (int i = 1; i <= 50; i++) {
                 ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION,
                         new ResourceLocation("chaos999", String.format(java.util.Locale.ROOT, "dimension_%02d", i)));
-                target = serverPlayer.server.getLevel(key);
+                target = serverPlayer.getServer().getLevel(key);
                 if (target != null) break;
             }
             if (target == null) {
                 serverPlayer.sendSystemMessage(Component.literal("§cИзмерения CHAOS 999 не загружены. Нужен datapack с dimension-файлами."));
                 return InteractionResult.CONSUME;
             }
-            serverPlayer.teleportTo(target, 0.5, target.getHeight() + 1, 0.5,
+            BlockPos spawn = target.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.ZERO).above();
+            serverPlayer.teleportTo(target, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
                     serverPlayer.getYRot(), serverPlayer.getXRot());
             serverPlayer.sendSystemMessage(Component.literal("§dДобро пожаловать в измерение CHAOS 999!"));
         }
