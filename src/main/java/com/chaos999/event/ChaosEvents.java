@@ -75,36 +75,56 @@ public class ChaosEvents {
     private static void startRandomEvent(ServerLevel level) {
         List<ServerPlayer> players = level.players();
         if (players.isEmpty()) return;
+        List<Integer> choices = new ArrayList<>(Arrays.asList(0, 1, 2));
+        Collections.shuffle(choices, new Random(level.random.nextLong()));
+        int count = 2 + level.random.nextInt(2); // two or three different events every 30 seconds
         level.getServer().getPlayerList().broadcastSystemMessage(
-                Component.literal("§c§l⚡ ХАОС-ИВЕНТ НАЧАЛСЯ!"), false);
-        int event = level.random.nextInt(3);
-        List<ChaosEffect> effects = EFFECTS.computeIfAbsent(key(level), k -> new ArrayList<>());
+                Component.literal("§c§l⚡ CHAOS 999: ЗАПУСК " + count + " ИВЕНТОВ ОДНОВРЕМЕННО!"), false);
+        for (int i = 0; i < count; i++) {
+            switch (choices.get(i)) {
+                case 0 -> startTornadoes(level, players);
+                case 1 -> startMeteors(level, players);
+                case 2 -> startShockwaves(level, players);
+            }
+        }
+    }
 
-        if (event == 0) {
-            level.getServer().getPlayerList().broadcastSystemMessage(
-                    Component.literal("§d🌪 Радужный торнадо! Уходи с пути!"), false);
-            for (ServerPlayer player : players) {
-                Vec3 p = player.position().add(level.random.nextInt(13) - 6, 0, level.random.nextInt(13) - 6);
-                effects.add(new TornadoEffect(p));
+    private static void startTornadoes(ServerLevel level, List<ServerPlayer> players) {
+        level.getServer().getPlayerList().broadcastSystemMessage(
+                Component.literal("§d🌪 Радужные торнадо появились!"), false);
+        List<ChaosEffect> effects = EFFECTS.computeIfAbsent(key(level), k -> new ArrayList<>());
+        for (ServerPlayer player : players) {
+            Vec3 p = player.position().add(level.random.nextInt(17) - 8, 0, level.random.nextInt(17) - 8);
+            effects.add(new TornadoEffect(p));
+        }
+    }
+
+    private static void startMeteors(ServerLevel level, List<ServerPlayer> players) {
+        level.getServer().getPlayerList().broadcastSystemMessage(
+                Component.literal("§e☄ МЕТЕОРИТНЫЙ ДОЖДЬ! ИЩИ УКРЫТИЕ!"), false);
+        List<ChaosEffect> effects = EFFECTS.computeIfAbsent(key(level), k -> new ArrayList<>());
+        for (ServerPlayer player : players) {
+            for (int i = 0; i < 9; i++) {
+                Vec3 p = player.position().add(level.random.nextInt(25) - 12, 0, level.random.nextInt(25) - 12);
+                effects.add(new MeteorEffect(p.x, p.z, player.getY() + 24 + level.random.nextInt(12), 20 + i * 5));
             }
-        } else if (event == 1) {
-            level.getServer().getPlayerList().broadcastSystemMessage(
-                    Component.literal("§e☄ Метеоритный дождь! Уклоняйся!"), false);
-            for (ServerPlayer player : players) for (int i = 0; i < 6; i++) {
-                Vec3 p = player.position().add(level.random.nextInt(17) - 8, 0, level.random.nextInt(17) - 8);
-                effects.add(new MeteorEffect(p.x, p.z, player.getY() + 22 + level.random.nextInt(8), 35 + i * 9));
-            }
-        } else {
-            level.getServer().getPlayerList().broadcastSystemMessage(
-                    Component.literal("§b✦ Радужная ударная волна!"), false);
-            for (ServerPlayer player : players) {
-                Vec3 p = player.position();
-                level.sendParticles(new DustParticleOptions(COLORS[3], 2.5F), p.x, p.y + 1, p.z, 180, 5, 2.5, 5, .2);
-                AABB area = new AABB(p, p).inflate(5, 3, 5);
-                for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area, e -> e != player)) {
-                    entity.hurt(level.damageSources().magic(), 8F);
-                    Vec3 push = entity.position().subtract(p).normalize().scale(1.25);
-                    entity.push(push.x, .8, push.z);
+        }
+    }
+
+    private static void startShockwaves(ServerLevel level, List<ServerPlayer> players) {
+        level.getServer().getPlayerList().broadcastSystemMessage(
+                Component.literal("§b✦ РАДУЖНЫЕ УДАРНЫЕ ВОЛНЫ!"), false);
+        for (ServerPlayer player : players) {
+            Vec3 p = player.position();
+            level.sendParticles(new DustParticleOptions(COLORS[3], 2.5F),
+                    p.x, p.y + 1, p.z, 220, 7, 3, 7, .25);
+            AABB area = new AABB(p, p).inflate(7, 4, 7);
+            for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area, e -> e != player)) {
+                entity.hurt(level.damageSources().magic(), 8F);
+                Vec3 push = entity.position().subtract(p);
+                if (push.lengthSqr() > 0.001) {
+                    push = push.normalize().scale(1.5);
+                    entity.push(push.x, .9, push.z);
                 }
             }
         }
